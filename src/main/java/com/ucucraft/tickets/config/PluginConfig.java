@@ -88,7 +88,10 @@ public class PluginConfig {
 
     /** Ticket types in config order; "other" is always there. */
     public java.util.List<com.ucucraft.tickets.model.TicketType> types() {
-        return com.ucucraft.tickets.model.TicketType.load(cfg().getConfigurationSection("types"));
+        var config = cfg();
+        // A config from before types existed: the shipped ones, not an empty list.
+        boolean own = config.isSet("types") || config.getDefaults() == null;
+        return com.ucucraft.tickets.model.TicketType.load((own ? config : config.getDefaults()).getConfigurationSection("types"));
     }
 
     /** The type with this id, or null. */
