@@ -67,6 +67,7 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
             case "open" -> openList(sender, args);
             case "reopen" -> reopen(sender, args);
             case "assign" -> assign(sender, args);
+            case "battle" -> battle(sender, args);
             case "reload" -> reload(sender);
             default -> sender.sendMessage(messages().get("unknown-command"));
         }
@@ -121,6 +122,18 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
         plugin.ticketChat().enter(player, ticket);
     }
 
+    /** Arranging a battle and changing its time; Countries has the rules. */
+    private void battle(CommandSender sender, String[] args) {
+        if (!requireUse(sender)) {
+            return;
+        }
+        if (plugin.battles() == null) {
+            sender.sendMessage(messages().get("battle-off"));
+            return;
+        }
+        plugin.battles().command(sender, args);
+    }
+
     private void create(CommandSender sender, String[] args) {
         if (!requireUse(sender) || !requirePlayer(sender)) {
             return;
@@ -136,7 +149,7 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
             return;
         }
         // "/ticket create bug the door is stuck": a first word that names a type picks it.
-        var type = config().type(args[1]);
+        var type = config().playerTypes().stream().filter(t -> t.id().equalsIgnoreCase(args[1])).findFirst().orElse(null);
         int from = type != null ? 2 : 1;
         if (type != null && args.length < 3) {
             sender.sendMessage(messages().get("usage-create"));
@@ -207,7 +220,8 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
         }
         boolean owner = isOwner(sender, ticket);
         AuthorType type = owner ? AuthorType.PLAYER : AuthorType.ADMIN;
-        Comment added = tickets().addComment(ticket.getId(), senderName(sender), type, join(args, 2));
+        Comment added = tickets().addComment(ticket.getId(), senderName(sender),
+                owner ? ((Player) sender).getUniqueId().toString() : null, type, join(args, 2), null);
         if (added != null) {
             sender.sendMessage(messages().get("comment-added", "id", String.valueOf(ticket.getId())));
         }
@@ -227,6 +241,10 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(messages().get(owner ? "close-not-allowed" : "not-your-ticket"));
             return;
         }
+        if (!admin && ticket.getBattle() != null) {
+            sender.sendMessage(messages().get("battle-ticket-stays"));
+            return;
+        }
         if (tickets().closeTicket(ticket.getId(), senderName(sender))) {
             sender.sendMessage(messages().get("ticket-closed", "id", String.valueOf(ticket.getId())));
         } else {
@@ -241,7 +259,7 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
             return;
         }
         sender.sendMessage(messages().line("types-header"));
-        for (var t : config().types()) {
+        for (var t : config().playerTypes()) {
             sender.sendMessage(messages().line("types-entry", "id", t.id(), "type", typeName(t.id()), "hint", typeHint(t.id()))
                     .clickEvent(ClickEvent.suggestCommand("/ticket create " + t.id() + " ")));
         }
@@ -365,11 +383,18 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(m.line("help-comment"));
         sender.sendMessage(m.line("help-close"));
         sender.sendMessage(m.line("help-chat"));
+        if (plugin.battles() != null) {
+            sender.sendMessage(m.line("help-battle"));
+            sender.sendMessage(m.line("help-battle-counter"));
+        }
         if (isAdmin(sender)) {
             sender.sendMessage(m.line("help-admin-header"));
             sender.sendMessage(m.line("help-open"));
             sender.sendMessage(m.line("help-reopen"));
             sender.sendMessage(m.line("help-assign"));
+            if (plugin.battles() != null) {
+                sender.sendMessage(m.line("help-battle-staff"));
+            }
             sender.sendMessage(m.line("help-reload"));
         }
     }
@@ -463,12 +488,15 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
         if (args.length == 2 && (args[0].equalsIgnoreCase("create") || args[0].equalsIgnoreCase("new")
                 || (args[0].equalsIgnoreCase("open") && isAdmin(sender)))) {
             String start = args[1].toLowerCase();
-            return config().types().stream().map(t -> t.id()).filter(id -> id.startsWith(start)).toList();
+            return (args[0].equalsIgnoreCase("open") ? config().types() : config().playerTypes()).stream().map(t -> t.id()).filter(id -> id.startsWith(start)).toList();
         }
         if (args.length == 2 && List.of("view", "comment", "close", "chat", "reopen", "assign").contains(args[0].toLowerCase())
                 && sender instanceof Player player) {
             List<Ticket> pool = isAdmin(sender) ? tickets().getOpen() : tickets().getByOwner(player.getUniqueId().toString());
             return pool.stream().map(t -> String.valueOf(t.getId())).filter(id -> id.startsWith(args[1])).limit(20).toList();
+        }
+        if (args.length > 1 && args[0].equalsIgnoreCase("battle") && plugin.battles() != null) {
+            return plugin.battles().complete(sender, args);
         }
         if (args.length != 1) {
             return List.of();
@@ -477,6 +505,9 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
                 Arrays.asList("menu", "create", "types", "list", "view", "comment", "chat", "close", "help"));
         if (isAdmin(sender)) {
             subs.addAll(Arrays.asList("open", "reopen", "assign", "reload"));
+        }
+        if (plugin.battles() != null) {
+            subs.add("battle");
         }
         String prefix = args[0].toLowerCase();
         return subs.stream().filter(s -> s.startsWith(prefix)).toList();

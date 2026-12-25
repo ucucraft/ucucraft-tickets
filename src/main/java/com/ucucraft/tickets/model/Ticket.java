@@ -30,7 +30,12 @@ public class Ticket {
      */
     private List<String> members = new ArrayList<>();
 
+    /** The Countries battle this ticket is about, or null. */
+    private Integer battle;
+
     public static final String DEFAULT_TYPE = "other";
+    /** Battle tickets: opened by {@code /ticket battle} only, and closed when the battle is over. */
+    public static final String BATTLE_TYPE = "battle";
     /** Owner id prefix of tickets from Telegram users with no linked Minecraft account. */
     public static final String GUEST_PREFIX = "telegram:";
 
@@ -141,6 +146,14 @@ public class Ticket {
             members = new ArrayList<>();
         }
         return members;
+    }
+
+    public Integer getBattle() {
+        return battle;
+    }
+
+    public void setBattle(Integer battle) {
+        this.battle = battle;
     }
 
     /** The owner and every member, owner first. */

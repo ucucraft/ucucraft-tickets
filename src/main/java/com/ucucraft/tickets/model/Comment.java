@@ -8,6 +8,8 @@ public class Comment {
     private long timestamp;
     /** Telegram file id of a photo sent with the comment, or null. */
     private String attachment;
+    /** Which owner or member of the ticket wrote it; null for staff and events. */
+    private String authorId;
 
     public Comment() {
     }
@@ -41,5 +43,13 @@ public class Comment {
 
     public void setAttachment(String attachment) {
         this.attachment = attachment;
+    }
+
+    public String getAuthorId() {
+        return authorId;
+    }
+
+    public void setAuthorId(String authorId) {
+        this.authorId = authorId;
     }
 }

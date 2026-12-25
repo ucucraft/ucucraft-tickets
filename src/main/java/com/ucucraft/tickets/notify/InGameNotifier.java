@@ -51,11 +51,16 @@ public class InGameNotifier implements TicketListener {
 
     @Override
     public void onTicketClosed(Ticket ticket, String closedBy) {
+        if (closedBy == null) {
+            // A battle ticket: everyone has just heard how the battle ended.
+            sync(() -> chat.ended(ticket.getId()));
+            return;
+        }
         Component msg = messages.get("notify-owner-closed",
                 "id", String.valueOf(ticket.getId()), "by", closedBy);
         sync(() -> {
             chat.ended(ticket.getId());
-            notifyOwners(ticket, msg, Set.of(), closedBy);
+            notifyOwners(ticket, msg, new HashSet<>(), closedBy);
         });
     }
 
@@ -63,6 +68,13 @@ public class InGameNotifier implements TicketListener {
     public void onCommentAdded(Ticket ticket, Comment comment) {
         String id = String.valueOf(ticket.getId());
         String text = withPhoto(comment);
+        if (comment.getType() == AuthorType.SYSTEM) {
+            // Countries tells both countries itself; only staff in the ticket's chat would miss it.
+            Component event = messages.get("chat-line-event", "id", id, "message", text);
+            sync(() -> chat.in(ticket.getId()).stream().filter(viewer -> !ticket.involves(viewer.toString())).map(Bukkit::getPlayer)
+                    .filter(java.util.Objects::nonNull).forEach(player -> player.sendMessage(event)));
+            return;
+        }
         Component line = messages.get(comment.getType() == AuthorType.PLAYER ? "chat-line" : "chat-line-staff",
                 "id", id, "author", comment.getAuthor(), "message", text);
         sync(() -> {
@@ -75,14 +87,13 @@ public class InGameNotifier implements TicketListener {
                     shown.add(viewer);
                 }
             }
+            Component reply = messages.get("notify-owner-reply", "id", id, "author", comment.getAuthor(), "message", text)
+                    .clickEvent(ClickEvent.runCommand("/ticket view " + ticket.getId()));
+            notifyOwners(ticket, reply, shown, comment.getAuthor());
             if (comment.getType() == AuthorType.PLAYER) {
                 Component msg = messages.get("notify-admin-comment", "id", id, "author", comment.getAuthor(), "message", text)
                         .clickEvent(ClickEvent.runCommand("/ticket view " + ticket.getId()));
                 notifyAdmins(msg, shown);
-            } else {
-                Component msg = messages.get("notify-owner-reply", "id", id, "author", comment.getAuthor(), "message", text)
-                        .clickEvent(ClickEvent.runCommand("/ticket view " + ticket.getId()));
-                notifyOwners(ticket, msg, shown, comment.getAuthor());
             }
         });
     }
@@ -105,7 +116,7 @@ public class InGameNotifier implements TicketListener {
         }
     }
 
-    /** Tells every online owner and member, except those in skip and the one who caused it. */
+    /** Tells every online owner and member, except those in skip and the one who caused it, and adds them to skip. */
     private void notifyOwners(Ticket ticket, Component message, Set<UUID> skip, String causedBy) {
         for (String id : ticket.participants()) {
             if (id.startsWith(Ticket.GUEST_PREFIX)) {
@@ -120,6 +131,7 @@ public class InGameNotifier implements TicketListener {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && !skip.contains(uuid) && !player.getName().equals(causedBy)) {
                 player.sendMessage(message);
+                skip.add(uuid);
             }
         }
     }

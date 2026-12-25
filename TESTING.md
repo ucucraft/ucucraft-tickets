@@ -21,6 +21,18 @@ The screens were drawn and clicked through in tests (`TicketScreensTest`), and t
 - [ ] Staff see **All open**, **Take** and **Reopen**; players see only their own tickets
 - [ ] Clicking a ticket notice in chat opens that ticket's page
 
+### Battles arranged with /ticket battle
+
+**Kind:** Needs testing · **Environment:** Countries, UcucraftAuth, a real tickets bot, two leaders with real Telegram accounts
+
+Checked with bots and a fake Bot API on 2026-12-25: every refusal, both leaders' messages in game and in Telegram, the counter-offer from both, staff move and cancel, all endings with the prize, the ticket closing itself, and the verification steps. Linked accounts were faked, so the real UcucraftAuth link wasn't used.
+
+- [ ] A leader without a linked Telegram is led through `/auth link` and Start, then arranges a battle
+- [ ] Both leaders and the staff chat get each other's messages in real Telegram, and replies go to the right ticket
+- [ ] The staff chat's `/battle move` and `/battle cancel`; the `battle` type's own `chat-id` and `topic-id`
+- [ ] A leader who blocks the bot is asked to press Start again before the next battle
+- [ ] The leader of a country changes between arranging and the battle: who sees the ticket
+
 ### Staff chats in real Telegram: groups, privacy mode and forum topics · #2
 
 **Kind:** Needs testing · **Environment:** a test bot, a private supergroup with topics, the scratch server

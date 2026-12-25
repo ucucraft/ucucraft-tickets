@@ -124,7 +124,7 @@ public final class TicketMenu {
 
             @Override
             public List<Kind> kinds() {
-                return plugin.pluginConfig().types().stream()
+                return plugin.pluginConfig().playerTypes().stream()
                         .map(t -> new Kind(t.id(), typeName(t.id()), typeHint(t.id()))).toList();
             }
 
@@ -147,14 +147,14 @@ public final class TicketMenu {
                 List<Line> lines = new ArrayList<>();
                 for (Comment c : t.getComments()) {
                     String text = c.getAttachment() == null ? c.getText() : c.getText() + " " + plain("photo-note", Map.of());
-                    lines.add(new Line(c.getAuthor(), c.getType() != AuthorType.PLAYER, TimeFormat.format(c.getTimestamp()), text));
+                    lines.add(new Line(c.getAuthor(), c.getType() == AuthorType.ADMIN || c.getType() == AuthorType.TELEGRAM, TimeFormat.format(c.getTimestamp()), text));
                 }
                 boolean owner = t.involves(me());
                 boolean admin = admin();
                 Integer chat = plugin.ticketChat().ticketOf(player.getUniqueId());
                 return new Detail(t.getId(), typeName(t.getType()), t.isOpen(), t.getOwnerName(), t.getAssignee(),
                         TimeFormat.format(t.getCreatedAt()), t.getMessage(), t.getAttachments().size(), lines,
-                        t.isOpen() && (admin || (owner && plugin.pluginConfig().allowUserClose())),
+                        t.isOpen() && (admin || (owner && plugin.pluginConfig().allowUserClose() && t.getBattle() == null)),
                         !t.isOpen() && admin,
                         admin && t.isOpen() && !player.getName().equals(t.getAssignee()),
                         chat != null && chat == t.getId());
@@ -190,7 +190,8 @@ public final class TicketMenu {
                 if (!t.isOpen() && owner) {
                     plugin.ticketManager().reopenTicket(id); // Writing again reopens, as in Telegram.
                 }
-                plugin.ticketManager().addComment(id, player.getName(), owner ? AuthorType.PLAYER : AuthorType.ADMIN, text);
+                plugin.ticketManager().addComment(id, player.getName(), owner ? me() : null,
+                        owner ? AuthorType.PLAYER : AuthorType.ADMIN, text, null);
                 return null;
             }
 

@@ -9,7 +9,7 @@ description: ${description}
 commands:
   ticket:
     description: Create and manage support tickets.
-    usage: /ticket [menu|create|types|list|view|comment|chat|close|help]
+    usage: /ticket [menu|create|types|list|view|comment|chat|close|battle|help]
     aliases: [tickets]
 
 # Default node names. Actual nodes checked at runtime are configurable in config.yml,

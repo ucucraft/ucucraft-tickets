@@ -129,6 +129,11 @@ public class Messages {
         return MM.deserialize(prefix + text(key), resolvers(replacements));
     }
 
+    /** A ready component, such as an answer from another plugin, with our prefix. */
+    public Component prefixed(Component text) {
+        return MM.deserialize(prefix).append(text);
+    }
+
     /** Component without the plugin prefix (for list lines etc.). */
     public Component line(String key, String... replacements) {
         return MM.deserialize(text(key), resolvers(replacements));

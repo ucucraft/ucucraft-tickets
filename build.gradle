@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'com.ucucraft'
-version = '0.10.0'
+version = '0.11.0'
 description = 'Support tickets by type, opened in game or through a Telegram bot, answered by staff from Minecraft or Telegram.'
 
 java {

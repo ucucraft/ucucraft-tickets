@@ -13,7 +13,7 @@ import java.util.List;
 
 /**
  * Sends ticket events to Telegram: to the staff chat (and forum topic) of the ticket's type, and
- * staff replies and closes to the owner's own Telegram when the ticket has one.
+ * everything else its owners should hear to their own Telegram, when they can be reached there.
  */
 public class TelegramNotifier implements TicketListener {
 
@@ -47,19 +47,23 @@ public class TelegramNotifier implements TicketListener {
         }
     }
 
-    private void toOwner(Ticket ticket, String text, List<List<Button>> rows, String photo) {
-        if (ticket.getTelegramChat() == null || !config.telegramPlayers()) {
-            return;
-        }
-        String chat = String.valueOf(ticket.getTelegramChat());
-        client.send(chat, 0, config.telegramPrefix() + text, rows);
-        if (photo != null) {
-            client.sendPhoto(chat, 0, photo, "#" + ticket.getId(), List.of());
+    /** {@code exceptId}: the owner this comes from, or null. */
+    private void toOwners(Ticket ticket, String exceptId, String text, String photo) {
+        for (String chat : bot.ownerChats(ticket, exceptId)) {
+            client.send(chat, 0, config.telegramPrefix() + text, bot.viewButtons(ticket));
+            if (photo != null) {
+                client.sendPhoto(chat, 0, photo, "#" + ticket.getId(), List.of());
+            }
         }
     }
 
     @Override
     public void onTicketCreated(Ticket ticket) {
+        if (ticket.getBattle() != null) {
+            // Opened in game for two leaders: both get a message here that they can answer.
+            toOwners(ticket, null, messages.raw("tg-p-battle", "id", String.valueOf(ticket.getId()),
+                    "type", bot.typeName(ticket.getType()), "message", ticket.getMessage()), null);
+        }
         if (!config.telegramNotifyNewTicket()) {
             return;
         }
@@ -76,23 +80,33 @@ public class TelegramNotifier implements TicketListener {
 
     @Override
     public void onTicketClosed(Ticket ticket, String closedBy) {
+        if (closedBy == null) {
+            return; // A battle ticket: how the battle ended was the message just before.
+        }
         if (config.telegramNotifyClosed()) {
             toStaff(ticket, messages.raw("tg-closed",
                     "id", String.valueOf(ticket.getId()), "type", bot.typeName(ticket.getType()), "by", closedBy),
                     bot.staffButtons(ticket), null);
         }
-        if (!closedBy.equals(ticket.getOwnerName())) {
-            toOwner(ticket, messages.raw("tg-p-closed-by-staff",
-                    "id", String.valueOf(ticket.getId()), "type", bot.typeName(ticket.getType()), "by", closedBy),
-                    bot.viewButtons(ticket), null);
-        }
+        toOwners(ticket, closedBy.equals(ticket.getOwnerName()) ? ticket.getOwnerUuid() : null, messages.raw("tg-p-closed-by-staff",
+                "id", String.valueOf(ticket.getId()), "type", bot.typeName(ticket.getType()), "by", closedBy), null);
     }
 
     @Override
     public void onCommentAdded(Ticket ticket, Comment comment) {
         String id = String.valueOf(ticket.getId());
         String type = bot.typeName(ticket.getType());
+        if (comment.getType() == AuthorType.SYSTEM) {
+            toOwners(ticket, null, messages.raw("tg-p-event", "id", id, "type", type, "message", comment.getText()), null);
+            if (config.telegramNotifyComment()) {
+                toStaff(ticket, messages.raw("tg-event", "id", id, "type", type, "message", comment.getText()),
+                        bot.staffButtons(ticket), null);
+            }
+            return;
+        }
         if (comment.getType() == AuthorType.PLAYER) {
+            toOwners(ticket, comment.getAuthorId(), messages.raw("tg-p-member-reply", "id", id, "type", type,
+                    "author", comment.getAuthor(), "message", comment.getText()), comment.getAttachment());
             if (config.telegramNotifyComment()) {
                 toStaff(ticket, messages.raw("tg-comment", "id", id, "type", type,
                         "author", comment.getAuthor(), "message", comment.getText()),
@@ -100,10 +114,9 @@ public class TelegramNotifier implements TicketListener {
             }
             return;
         }
-        // Staff wrote: the owner hears it in Telegram, and staff chats hear what in-game staff said.
-        toOwner(ticket, messages.raw("tg-p-staff-reply", "id", id, "type", type,
-                "author", comment.getAuthor(), "message", comment.getText()),
-                bot.viewButtons(ticket), comment.getAttachment());
+        // Staff wrote: the owners hear it in Telegram, and staff chats hear what in-game staff said.
+        toOwners(ticket, null, messages.raw("tg-p-staff-reply", "id", id, "type", type,
+                "author", comment.getAuthor(), "message", comment.getText()), comment.getAttachment());
         if (comment.getType() == AuthorType.ADMIN && config.telegramNotifyComment()) {
             toStaff(ticket, messages.raw("tg-comment", "id", id, "type", type,
                     "author", comment.getAuthor(), "message", comment.getText()), List.of(), null);

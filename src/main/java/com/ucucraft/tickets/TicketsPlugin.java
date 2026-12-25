@@ -1,5 +1,6 @@
 package com.ucucraft.tickets;
 
+import com.ucucraft.tickets.battle.BattleDesk;
 import com.ucucraft.tickets.chat.TicketChat;
 import com.ucucraft.tickets.command.TicketCommand;
 import com.ucucraft.tickets.config.Messages;
@@ -26,6 +27,8 @@ public final class TicketsPlugin extends JavaPlugin {
     /** The floating menu, when Countries hosts one; looked up again until it is found. */
     private TicketMenu menu;
     private boolean menuLooked;
+    /** Battle tickets, when Countries has battles; see {@link BattleDesk}. */
+    private volatile BattleDesk battles;
 
     private TelegramNotifier telegramNotifier;
     private TelegramBot telegramBot;
@@ -51,7 +54,10 @@ public final class TicketsPlugin extends JavaPlugin {
                 new AdminJoinListener(this, config, messages, ticketManager), this);
 
         // Countries registers its menu host when it enables; look once everything is up.
-        getServer().getScheduler().runTask(this, this::menu);
+        getServer().getScheduler().runTask(this, () -> {
+            menu();
+            connectBattles();
+        });
 
         getLogger().info("UCUCraft Tickets enabled.");
     }
@@ -92,7 +98,7 @@ public final class TicketsPlugin extends JavaPlugin {
             getLogger().warning("No telegram.chat-id is set: staff won't get ticket notifications in Telegram.");
         }
         TelegramClient client = new TelegramClient(config.telegramApiUrl(), config.telegramToken(), getLogger());
-        this.telegramBot = new TelegramBot(config, messages, ticketManager, client, getLogger(), this::identity);
+        this.telegramBot = new TelegramBot(config, messages, ticketManager, client, getLogger(), this::identity, this::battles);
         this.telegramNotifier = new TelegramNotifier(config, messages, client, telegramBot);
         ticketManager.addListener(telegramNotifier);
         telegramBot.start();
@@ -141,6 +147,27 @@ public final class TicketsPlugin extends JavaPlugin {
             menuLooked = true;
         }
         return menu;
+    }
+
+    private void connectBattles() {
+        if (getServer().getPluginManager().isPluginEnabled("Countries")) {
+            try {
+                battles = com.ucucraft.tickets.battle.BattleTickets.connect(this);
+            } catch (LinkageError olderCountries) {
+                battles = null;
+            }
+        }
+    }
+
+    /** Null without a Countries that has battles. */
+    public BattleDesk battles() {
+        return battles;
+    }
+
+    /** The running bot's username, or null when Telegram is off or hasn't answered yet. */
+    public String telegramBotName() {
+        TelegramBot bot = telegramBot;
+        return bot == null ? null : bot.username();
     }
 
     private volatile Identity identity;

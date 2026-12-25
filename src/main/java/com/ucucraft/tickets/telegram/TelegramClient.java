@@ -43,7 +43,7 @@ public class TelegramClient {
         return call("getMe", new JsonObject(), 15).getAsJsonObject().get("username").getAsString();
     }
 
-    /** Long-poll for messages and button presses. Blocks up to timeout seconds. */
+    /** Long-poll for messages, button presses, and being started or blocked. Blocks up to timeout seconds. */
     public JsonArray getUpdates(long offset, int timeoutSeconds) throws IOException, InterruptedException {
         JsonObject body = new JsonObject();
         body.addProperty("offset", offset);
@@ -51,6 +51,7 @@ public class TelegramClient {
         JsonArray allowed = new JsonArray();
         allowed.add("message");
         allowed.add("callback_query");
+        allowed.add("my_chat_member");
         body.add("allowed_updates", allowed);
         return call("getUpdates", body, timeoutSeconds + 15).getAsJsonArray();
     }

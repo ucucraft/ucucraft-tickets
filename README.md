@@ -1,6 +1,6 @@
 # UCUCraft Tickets
 
-Support tickets for the Sundered Sea. Players open them in game or by talking to a Telegram bot, choose what kind of ticket it is, and staff answer from Minecraft or from their Telegram chats. Requires Paper 26.4 and Java 25. UcucraftAuth is optional: with it, the bot knows which Minecraft account a Telegram user is. Countries is optional too: with it, `/ticket` opens a menu.
+Support tickets for the Sundered Sea. Players open them in game or by talking to a Telegram bot, choose what kind of ticket it is, and staff answer from Minecraft or from their Telegram chats. Requires Paper 26.4 and Java 25. UcucraftAuth is optional: with it, the bot knows which Minecraft account a Telegram user is. Countries is optional too: with it, `/ticket` opens a menu and leaders arrange battles.
 
 ## Ticket menu
 
@@ -20,6 +20,23 @@ Clicking a ticket in chat notifications or `/ticket list` (`/ticket view <id>`) 
 
 A ticket has an owner and may have members (`members` in `tickets.json`, `TicketManager.addMember`). Members see, answer and close it like the owner, find it under their tickets, and hear every reply in game. This is for tickets that belong to two players at once, such as a battle between two countries.
 
+## Battles
+
+While battles are on in Countries (`battle.enabled`, the default), the leader of a country at war arranges one with a ticket:
+
+```
+/ticket battle <country> <dd.mm> <hh:mm> [homeland|outpost1]
+```
+
+- Countries checks the rules: the two are at war, the time is far enough ahead and inside the battle hours, nobody is in grace, on cooldown or in debt.
+- The ticket belongs to both leaders. What either of them or staff writes reaches the others, in game and in their private chat with the bot.
+- The defenders' leader may answer once with another time: `/ticket battle counter <id> <dd.mm> <hh:mm>`, or `/battle counter <id> <dd.mm> <hh:mm>` in Telegram.
+- Staff move or cancel a battle with `/ticket battle move <id> <dd.mm> <hh:mm>` and `/ticket battle cancel <id>`, or the same after `/battle` in a staff chat.
+- The battle's events (another time, the camp, the first reminder, start, result, prize) are added to the ticket. It closes itself when the battle and its prize are settled. Leaders can't close it. Closing it as staff doesn't cancel the battle.
+- Battles that staff arrange with `/country admin battle` have no ticket.
+
+**Telegram verification** (`battle.require-telegram`, on by default). A leader who arranges a battle, or declares war while battles are on, must have linked their Telegram through UcucraftAuth and pressed Start in this bot. The command says which step is missing. It isn't asked while the bot is off or Auth is missing. The defenders' leader doesn't need it; without it they get the ticket in game only and are reminded on every join.
+
 ## Ticket types
 
 | Id | Name | What the player is asked to include |
@@ -30,6 +47,7 @@ A ticket has an owner and may have members (`members` in `tickets.json`, `Ticket
 | `report` | Player report | who did what, where and when; coordinates and screenshots |
 | `appeal` | Appeal | which punishment, when, and why it should be lifted |
 | `other` | Other | what they need |
+| `battle` | Battle | opened by `/ticket battle` only, so players don't see it when they pick a type |
 
 Types live under `types:` in `config.yml`, in the order players see them. Their names and hints are `type-<id>` and `type-<id>-hint` in the language files. `other` always exists and is what a ticket without a type becomes, including every ticket saved before types existed.
 
@@ -55,7 +73,7 @@ Every chat in `telegram.chat-id` and the types' `chat-id`s counts as staff. Anyo
 
 - New tickets arrive with their type, owner and where they were opened, plus a **Close** button. Photos follow as separate messages.
 - **Reply to any message about a ticket** to answer the player: the reply goes to their Telegram and to them in game. Photos work too. In a group with the bot's privacy mode on, the bot still sees replies to its own messages.
-- Commands: `/list [type]`, `/types`, `/view <id>`, `/close <id>`, `/reopen <id>`, `/reply <id> <text>`.
+- Commands: `/list [type]`, `/types`, `/view <id>`, `/close <id>`, `/reopen <id>`, `/reply <id> <text>`, `/battle move <id> <dd.mm> <hh:mm>`, `/battle cancel <id>`.
 
 The bot must have a token of its own. Telegram lets only one program read a bot's messages, so it can't share the UcucraftAuth bot. If it stops while a batch of messages is unread, it confirms that batch on shutdown so nothing opens twice after a restart.
 
@@ -75,6 +93,9 @@ All under `/ticket` (alias `/tickets`).
 | `/ticket comment <id> <message>` | `use`, owner | add a comment |
 | `/ticket chat [id]` | `use`, owner or `admin` | send your chat to a ticket; without an id, leave |
 | `/ticket close <id>` | owner (if allowed) or `admin` | close a ticket |
+| `/ticket battle <country> <dd.mm> <hh:mm> [land]` | `use`, country leader | arrange a battle |
+| `/ticket battle counter <id> <dd.mm> <hh:mm>` | `use`, the defenders' leader | answer once with another time |
+| `/ticket battle move <id> <dd.mm> <hh:mm>`, `cancel <id>` | `admin` | move or cancel a battle |
 | `/ticket open [type]` | `admin` | open tickets, optionally of one type |
 | `/ticket reopen <id>` | `admin` | reopen a ticket |
 | `/ticket assign <id> [player]` | `admin` | assign it (`none` clears) |
@@ -99,8 +120,8 @@ The node names can be changed under `permissions:` in `config.yml`.
 
 ## Files
 
-`tickets.json` in the data folder: every ticket with its type, source, owner's Telegram id, photo file ids and comments.
+`tickets.json` in the data folder: every ticket with its type, source, owner's Telegram id, photo file ids and comments, and which Telegram users the bot can write to.
 
 ## Building
 
-`sh gradlew build` (Java 25). With `../ucucraft-auth` checked out beside this repo, the build compiles against its API. Otherwise put `ucucraft-auth-0.9.0.jar` in `libs/`.
+`sh gradlew build` (Java 25). With `../ucucraft-auth` checked out beside this repo, the build compiles against its API. Otherwise put `ucucraft-auth-0.9.0.jar` in `libs/`. Battles need a Countries build with `BattleService`.

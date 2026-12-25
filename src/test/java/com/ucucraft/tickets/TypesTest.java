@@ -16,7 +16,7 @@ class TypesTest {
     @Test void shippedTypesHaveNamesAndHints() {
         var config = YamlConfiguration.loadConfiguration(RES.resolve("config.yml").toFile());
         var types = TicketType.load(config.getConfigurationSection("types"));
-        assertEquals(java.util.List.of("bug", "country", "rules", "report", "appeal", "other"),
+        assertEquals(java.util.List.of("bug", "country", "rules", "report", "appeal", "other", "battle"),
                 types.stream().map(TicketType::id).toList());
         for (String lang : new String[] {"en", "uk"}) {
             var yaml = YamlConfiguration.loadConfiguration(RES.resolve("lang/" + lang + ".yml").toFile());

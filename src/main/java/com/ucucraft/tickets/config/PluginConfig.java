@@ -94,6 +94,16 @@ public class PluginConfig {
         return com.ucucraft.tickets.model.TicketType.load((own ? config : config.getDefaults()).getConfigurationSection("types"));
     }
 
+    /** Types a player can pick for a new ticket; battle tickets come from {@code /ticket battle}. */
+    public java.util.List<com.ucucraft.tickets.model.TicketType> playerTypes() {
+        return types().stream().filter(t -> !t.id().equals(com.ucucraft.tickets.model.Ticket.BATTLE_TYPE)).toList();
+    }
+
+    /** Leaders who arrange battles or declare war need a linked Telegram and the bot started. */
+    public boolean battleRequireTelegram() {
+        return cfg().getBoolean("battle.require-telegram", true);
+    }
+
     /** The type with this id, or null. */
     public com.ucucraft.tickets.model.TicketType type(String id) {
         if (id == null) {

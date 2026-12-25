@@ -117,7 +117,8 @@ public final class TicketChat implements Listener {
             return;
         }
         // The manager is thread-safe; the in-game notifier hops to the main thread to show the line.
-        plugin.ticketManager().addComment(id, player.getName(), participant ? AuthorType.PLAYER : AuthorType.ADMIN, text);
+        plugin.ticketManager().addComment(id, player.getName(), participant ? player.getUniqueId().toString() : null,
+                participant ? AuthorType.PLAYER : AuthorType.ADMIN, text, null);
     }
 
     @EventHandler

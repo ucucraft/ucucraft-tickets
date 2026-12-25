@@ -3,6 +3,7 @@ package com.ucucraft.tickets.telegram;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.ucucraft.tickets.battle.BattleDesk;
 import com.ucucraft.tickets.config.Messages;
 import com.ucucraft.tickets.config.PluginConfig;
 import com.ucucraft.tickets.identity.Identity;
@@ -15,10 +16,13 @@ import com.ucucraft.tickets.telegram.TelegramClient.Button;
 import com.ucucraft.tickets.util.TimeFormat;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
@@ -65,20 +69,29 @@ public class TelegramBot {
     private final TelegramClient client;
     private final Logger logger;
     private final Supplier<Identity> identity;
+    private final Supplier<BattleDesk> battles;
     private final Map<Long, Draft> drafts = new ConcurrentHashMap<>();
 
     private volatile boolean running;
     private Thread thread;
     private volatile long offset;
+    private volatile String username;
 
     public TelegramBot(PluginConfig config, Messages messages, TicketManager tickets,
-                       TelegramClient client, Logger logger, Supplier<Identity> identity) {
+                       TelegramClient client, Logger logger, Supplier<Identity> identity,
+                       Supplier<BattleDesk> battles) {
         this.config = config;
         this.messages = messages;
         this.tickets = tickets;
         this.client = client;
         this.logger = logger;
         this.identity = identity;
+        this.battles = battles;
+    }
+
+    /** The bot's username, or null until Telegram has answered. */
+    public String username() {
+        return username;
     }
 
     public void start() {
@@ -120,7 +133,8 @@ public class TelegramBot {
         while (running) {
             try {
                 if (!announced) {
-                    logger.info("Telegram bot @" + client.username() + " started.");
+                    username = client.username();
+                    logger.info("Telegram bot @" + username + " started.");
                     announced = true;
                 }
                 JsonArray updates = client.getUpdates(offset, config.telegramPollInterval());
@@ -154,6 +168,16 @@ public class TelegramBot {
     }
 
     private void handleUpdate(JsonObject update) {
+        if (update.has("my_chat_member")) {
+            // Someone started, blocked or unblocked the bot.
+            JsonObject change = update.getAsJsonObject("my_chat_member");
+            JsonObject chat = change.getAsJsonObject("chat");
+            if ("private".equals(str(chat, "type"))) {
+                tickets.setKnowsTelegram(chat.get("id").getAsLong(),
+                        "member".equals(str(change.getAsJsonObject("new_chat_member"), "status")));
+            }
+            return;
+        }
         if (update.has("callback_query")) {
             JsonObject q = update.getAsJsonObject("callback_query");
             if (!q.has("message") || !q.has("data")) {
@@ -170,6 +194,7 @@ public class TelegramBot {
             if (data.startsWith("s:") && config.staffChats().contains(chatId)) {
                 staffButton(chatId, topic, name(from), callback, data.substring(2));
             } else if (data.startsWith("p:") && "private".equals(str(chat, "type")) && config.telegramPlayers()) {
+                tickets.setKnowsTelegram(from.get("id").getAsLong(), true);
                 playerButton(chatId, from.get("id").getAsLong(), messageId, callback, data.substring(2));
             } else {
                 client.answer(callback, null);
@@ -200,6 +225,7 @@ public class TelegramBot {
         if (config.staffChats().contains(in.chat())) {
             staffMessage(in);
         } else if ("private".equals(in.chatType()) && config.telegramPlayers()) {
+            tickets.setKnowsTelegram(in.from(), true);
             playerMessage(in);
         }
     }
@@ -261,8 +287,20 @@ public class TelegramBot {
                     reply(in, messages.raw("tg-reply-ok", "id", String.valueOf(t.getId())));
                 }
             }
+            case "/battle" -> battle(in, null);
             default -> { /* not ours */ }
         }
+    }
+
+    /** Staff move or cancel a battle; the defenders' leader answers with another time. */
+    private void battle(Incoming in, List<UUID> accounts) {
+        BattleDesk desk = battles.get();
+        if (desk == null) {
+            reply(in, messages.raw("tg-battle-off"));
+            return;
+        }
+        String[] words = in.text().split("\\s+");
+        desk.telegram(Arrays.copyOfRange(words, 1, words.length), accounts, text -> reply(in, text));
     }
 
     private void staffList(Incoming in, String typeFilter) {
@@ -341,6 +379,10 @@ public class TelegramBot {
                 mine(in.chat(), user);
                 return;
             }
+            case "/battle" -> {
+                battle(in, identity.get().accountsOf(user).stream().map(Identity.Account::uuid).toList());
+                return;
+            }
             default -> { }
         }
         Draft draft = drafts.get(user);
@@ -377,7 +419,9 @@ public class TelegramBot {
         if (!t.isOpen()) {
             tickets.reopenTicket(t.getId());
         }
-        tickets.addComment(t.getId(), authorFor(in.fromName(), t), AuthorType.PLAYER, body, in.photo());
+        Identity.Account as = accountIn(user, t);
+        tickets.addComment(t.getId(), as != null ? as.name() : authorFor(in.fromName(), t),
+                as != null ? as.uuid().toString() : t.getOwnerUuid(), AuthorType.PLAYER, body, in.photo());
         send(in.chat(), 0, messages.raw("tg-p-reply-ok", "id", String.valueOf(t.getId())), viewButtons(tickets.get(t.getId())));
     }
 
@@ -409,7 +453,7 @@ public class TelegramBot {
             case "mine" -> mine(chat, user);
             case "type" -> {
                 TicketType type = config.type(arg);
-                if (type == null) {
+                if (type == null || type.id().equals(Ticket.BATTLE_TYPE)) {
                     chooseType(chat);
                     return;
                 }
@@ -467,6 +511,10 @@ public class TelegramBot {
                 if (t == null) {
                     return;
                 }
+                if (t.getBattle() != null) {
+                    send(chat, 0, messages.raw("tg-p-battle-stays"), List.of());
+                    return;
+                }
                 if (!config.allowUserClose()) {
                     send(chat, 0, messages.raw("tg-p-close-not-allowed"), List.of());
                     return;
@@ -488,7 +536,7 @@ public class TelegramBot {
 
     private void chooseType(String chat) {
         List<List<Button>> rows = new ArrayList<>();
-        for (TicketType t : config.types()) {
+        for (TicketType t : config.playerTypes()) {
             rows.add(List.of(new Button(typeName(t.id()), "p:type:" + t.id())));
         }
         send(chat, 0, messages.raw("tg-p-choose-type"), rows);
@@ -519,7 +567,7 @@ public class TelegramBot {
     public List<List<Button>> viewButtons(Ticket t) {
         List<Button> row = new ArrayList<>();
         row.add(new Button(messages.raw("tg-p-button-reply"), "p:reply:" + t.getId()));
-        if (t.isOpen() && config.allowUserClose()) {
+        if (t.isOpen() && config.allowUserClose() && t.getBattle() == null) {
             row.add(new Button(messages.raw("tg-p-button-close"), "p:close:" + t.getId()));
         }
         return List.of(row);
@@ -550,6 +598,36 @@ public class TelegramBot {
         }
         Set<String> ids = ownerIds(user);
         return t.participants().stream().anyMatch(ids::contains);
+    }
+
+    /** Which of the ticket's owners this Telegram user is, or null for a guest or an unlinked owner. */
+    private Identity.Account accountIn(long user, Ticket t) {
+        return identity.get().accountsOf(user).stream().filter(a -> t.involves(a.uuid().toString())).findFirst().orElse(null);
+    }
+
+    /**
+     * The private chats of everyone who owns the ticket, without {@code exceptId}'s: where its owner
+     * opened it from, and otherwise the Telegram linked to the player once they have started the bot.
+     */
+    List<String> ownerChats(Ticket t, String exceptId) {
+        if (!config.telegramPlayers()) {
+            return List.of();
+        }
+        Set<Long> chats = new LinkedHashSet<>();
+        Long except = null;
+        for (String id : t.participants()) {
+            Long chat = id.equals(t.getOwnerUuid()) ? t.getTelegramChat() : null;
+            if (chat == null && config.telegramNotifyLinked() && !id.startsWith(Ticket.GUEST_PREFIX)) {
+                chat = identity.get().telegramOf(UUID.fromString(id));
+                chat = chat != null && tickets.knowsTelegram(chat) ? chat : null;
+            }
+            if (chat != null) {
+                chats.add(chat);
+                except = id.equals(exceptId) ? chat : except;
+            }
+        }
+        chats.remove(except);
+        return chats.stream().map(String::valueOf).toList();
     }
 
     private String authorFor(String fromName, Ticket t) {

@@ -49,6 +49,16 @@ types:
   other:
     chat-id: ""
     topic-id: 0
+  # Opened by /ticket battle, so players can't pick it for a new ticket.
+  battle:
+    chat-id: ""
+    topic-id: 0
+
+# Battles between countries (needs Countries with battles turned on).
+battle:
+  # A leader who arranges a battle or declares war must have linked their Telegram through
+  # UcucraftAuth and started this plugin's bot. Not asked while the bot is off or Auth is missing.
+  require-telegram: true
 
 telegram:
   # Master switch for the Telegram bot. When false nothing is started.

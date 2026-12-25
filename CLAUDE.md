@@ -9,6 +9,7 @@ Paper plugin (Paper 26.4, Java 25): support tickets of configurable types, opene
 - `chat/TicketChat` holds who is in which ticket's chat. It cancels their chat at LOWEST and adds it as a comment. `InGameNotifier` shows comments as chat lines to those players and sends notices to the rest.
 - A ticket has an owner plus optional `members`. Check access with `Ticket.involves`, and use `participants()` for anything sent to the owners.
 - Build against a clean Countries jar: `libs/ucucraft-countries-0.9.0.jar` (gitignored) wins over the `../ucucraft-countries` composite, so an unfinished Countries working tree doesn't break this build.
+- `battle/` arranges Countries battles. `BattleDesk` names no Countries class, so the rest of the plugin works without Countries; only `BattleTickets` touches its API. The rules and the texts of refusals and events come from Countries (`BattleService`, `BattleEvent`). A battle ticket keeps the battle's number and both leaders as owners, and doesn't count towards `max-open`.
 - `identity/` hides UcucraftAuth: `AuthIdentity` names Auth's API and is only loaded when Auth is enabled; without it everything works with Telegram users as guests. Keep any other Auth reference out of the rest of the code.
 - The bot token must differ from Auth's. `telegram.api-url` points at a fake Bot API for tests.
 - Build from this checkout with Java 25 and `sh gradlew build`. The sibling `../ucucraft-auth` is a composite build.
