@@ -8,7 +8,7 @@ No known bugs. The 38-check headless run on 2026-12-18 passed after the restart 
 
 ## To test
 
-### Ticket menu in a real client with the menu pack
+### Ticket menu in a real client with the menu pack · #7
 
 **Kind:** Needs testing · **Environment:** a server with Countries and its menu pack, a real 26.4 client
 
