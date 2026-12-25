@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'com.ucucraft'
-version = '0.9.0'
+version = '0.10.0'
 description = 'Support tickets by type, opened in game or through a Telegram bot, answered by staff from Minecraft or Telegram.'
 
 java {
@@ -22,8 +22,16 @@ def sibling = { String dir, String module, String jar ->
     file("../$dir").isDirectory() ? module : files("libs/$jar")
 }
 
+// Countries hosts the floating menus (com.ucucraft.ui). A jar in libs/ wins over the sibling
+// checkout, so a half-finished Countries working tree does not break this build.
+def countries = file('libs/ucucraft-countries-0.9.0.jar').exists() || !file('../ucucraft-countries').isDirectory()
+        ? files('libs/ucucraft-countries-0.9.0.jar') : 'com.ucucraft:ucucraft-countries:0.9.0'
+
 dependencies {
     compileOnly sibling('ucucraft-auth', 'net.ucucraft:ucucraft-auth:0.9.0', 'ucucraft-auth-0.9.0.jar')
+    // Optional at runtime (softdepend): without it /ticket stays in chat.
+    compileOnly countries
+    testImplementation countries
     // Provided by the server at runtime. Paper uses calendar versioning (26.4).
     compileOnly 'io.papermc.paper:paper-api:26.4.build.61-alpha'
     // Bundled with Paper; used for persistence and Telegram JSON.
@@ -36,6 +44,8 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'ui.previewDir', layout.buildDirectory.dir('ui-previews').get().asFile.absolutePath
 }
 
 // Fill ${version}/${description} in plugin.yml at build time.

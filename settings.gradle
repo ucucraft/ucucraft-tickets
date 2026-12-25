@@ -2,3 +2,6 @@ rootProject.name = 'ucucraft-tickets'
 
 // Auth's API: who a Telegram user is. Without the sibling checkout, put its jar in libs/.
 if (file('../ucucraft-auth').isDirectory()) includeBuild('../ucucraft-auth')
+
+// Countries hosts the ticket menu. A jar in libs/ is used instead when present.
+if (!file('libs/ucucraft-countries-0.9.0.jar').exists() && file('../ucucraft-countries').isDirectory()) includeBuild('../ucucraft-countries')

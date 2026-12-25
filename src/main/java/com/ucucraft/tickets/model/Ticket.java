@@ -23,6 +23,12 @@ public class Ticket {
     private Long telegramChat;
     /** Telegram file ids of photos sent with the ticket. */
     private List<String> attachments = new ArrayList<>();
+    /**
+     * Further owners besides {@link #ownerUuid} (Minecraft UUIDs), for tickets that belong to more
+     * than one player, such as a battle between two countries. They see, answer and close it like
+     * the owner and hear every reply.
+     */
+    private List<String> members = new ArrayList<>();
 
     public static final String DEFAULT_TYPE = "other";
     /** Owner id prefix of tickets from Telegram users with no linked Minecraft account. */
@@ -128,6 +134,30 @@ public class Ticket {
             attachments = new ArrayList<>();
         }
         return attachments;
+    }
+
+    public List<String> getMembers() {
+        if (members == null) {
+            members = new ArrayList<>();
+        }
+        return members;
+    }
+
+    /** The owner and every member, owner first. */
+    public List<String> participants() {
+        List<String> all = new ArrayList<>();
+        all.add(ownerUuid);
+        for (String member : getMembers()) {
+            if (!all.contains(member)) {
+                all.add(member);
+            }
+        }
+        return all;
+    }
+
+    /** True for the owner or a member. */
+    public boolean involves(String uuid) {
+        return uuid != null && (uuid.equals(ownerUuid) || getMembers().contains(uuid));
     }
 
     public boolean isOpen() {

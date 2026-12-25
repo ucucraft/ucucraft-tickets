@@ -75,14 +75,15 @@ public class TicketManager {
         return sorted(tickets.values().stream().filter(Ticket::isOpen).toList());
     }
 
+    /** Tickets this player owns or is a member of, newest first. */
     public synchronized List<Ticket> getByOwner(String ownerUuid) {
         return sorted(tickets.values().stream()
-                .filter(t -> t.getOwnerUuid().equals(ownerUuid)).toList());
+                .filter(t -> t.involves(ownerUuid)).toList());
     }
 
     /** Tickets owned by any of these owner ids, newest first. */
     public synchronized List<Ticket> getByOwners(java.util.Collection<String> owners) {
-        return sorted(tickets.values().stream().filter(t -> owners.contains(t.getOwnerUuid())).toList());
+        return sorted(tickets.values().stream().filter(t -> t.participants().stream().anyMatch(owners::contains)).toList());
     }
 
     public synchronized int countOpenByOwner(String ownerUuid) {
@@ -128,6 +129,17 @@ public class TicketManager {
             return false;
         }
         ticket.setAssignee(assignee);
+        save();
+        return true;
+    }
+
+    /** Adds a further owner; false when the ticket is missing or already has them. */
+    public synchronized boolean addMember(int id, String uuid) {
+        Ticket ticket = tickets.get(id);
+        if (ticket == null || ticket.involves(uuid)) {
+            return false;
+        }
+        ticket.getMembers().add(uuid);
         save();
         return true;
     }

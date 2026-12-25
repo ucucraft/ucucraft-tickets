@@ -1,6 +1,24 @@
 # UCUCraft Tickets
 
-Support tickets for the Sundered Sea. Players open them in game or by talking to a Telegram bot, choose what kind of ticket it is, and staff answer from Minecraft or from their Telegram chats. Requires Paper 26.4 and Java 25. UcucraftAuth is optional: with it, the bot knows which Minecraft account a Telegram user is.
+Support tickets for the Sundered Sea. Players open them in game or by talking to a Telegram bot, choose what kind of ticket it is, and staff answer from Minecraft or from their Telegram chats. Requires Paper 26.4 and Java 25. UcucraftAuth is optional: with it, the bot knows which Minecraft account a Telegram user is. Countries is optional too: with it, `/ticket` opens a menu.
+
+## Ticket menu
+
+With Countries installed, `/ticket` opens a floating menu on Countries' menu host, the same as the Charter Hall and the class menu, and the Charter Hall gets a **Tickets** tile.
+
+- **New ticket**: one button per type. Its hint is the tooltip, and the text is written in a dialog box.
+- **Your tickets**: your tickets with their status and reply count. Staff also get an **All open** tab.
+- **A ticket's page**: who opened it, the message, and the conversation (staff replies marked, newest at the bottom). It refreshes every second, so replies from Telegram show up while it is open. Buttons: **Reply** (dialog box), **Chat** (closes the menu and starts ticket chat), **Take** (staff: assign it to yourself), **Close** with a confirmation, or **Reopen** (staff).
+
+Clicking a ticket in chat notifications or `/ticket list` (`/ticket view <id>`) opens its page. When the menu can't open (no Countries, riding, just hurt), the commands answer in chat as before.
+
+## Ticket chat
+
+`/ticket chat <id>`, or **Chat** on a ticket's page, sends what you type in normal chat to that ticket instead of to everyone. The action bar shows where your chat goes. Owners, members and staff can be in the same ticket's chat at once and see each other's lines live. Staff who are not in it get the usual notice, and Telegram gets every line like any other comment. `/ticket chat` (or the same id again) leaves. The chat ends for everyone when the ticket closes.
+
+## More than one owner
+
+A ticket has an owner and may have members (`members` in `tickets.json`, `TicketManager.addMember`). Members see, answer and close it like the owner, find it under their tickets, and hear every reply in game. This is for tickets that belong to two players at once, such as a battle between two countries.
 
 ## Ticket types
 
@@ -47,12 +65,15 @@ All under `/ticket` (alias `/tickets`).
 
 | Command | Permission | What it does |
 |---|---|---|
+| `/ticket` | `use` | the ticket menu (with Countries), otherwise the help |
+| `/ticket menu` | `use` | the ticket menu |
 | `/ticket help` | `use` | the commands you can use |
 | `/ticket create [type] <message>` | `use` | open a ticket; a first word that names a type picks it, otherwise `other` |
 | `/ticket types` | `use` | the types and what to write; click one to start the command |
 | `/ticket list` | `use` | your tickets |
-| `/ticket view <id>` | `use`, owner | a ticket with its type, comments and photo count |
+| `/ticket view <id>` | `use`, owner | the ticket's page in the menu, or in chat its type, comments and photo count |
 | `/ticket comment <id> <message>` | `use`, owner | add a comment |
+| `/ticket chat [id]` | `use`, owner or `admin` | send your chat to a ticket; without an id, leave |
 | `/ticket close <id>` | owner (if allowed) or `admin` | close a ticket |
 | `/ticket open [type]` | `admin` | open tickets, optionally of one type |
 | `/ticket reopen <id>` | `admin` | reopen a ticket |
@@ -71,7 +92,8 @@ The node names can be changed under `permissions:` in `config.yml`.
 
 ## Messages
 
-- Prefix `[Tickets]` in dark aqua (`[Тікети]` in Ukrainian). Chat only: nothing in the action bar, boss bar or titles.
+- Prefix `[Tickets]` in dark aqua (`[Тікети]` in Ukrainian). Chat for command replies, notices and ticket chat lines. The action bar is used only while in ticket chat, to show where your chat goes, and it marks the bar under the shared action bar rule. No boss bars or titles. Menu text has no prefix, and menu results show as toasts.
+- Language files from before MiniMessage (`&` codes, `{placeholder}`) are fixed on load: those values are replaced by the bundled text, and the old file is kept next to it as `<name>.old-format-<time>`.
 - Every message is in `lang/en.yml` and `lang/uk.yml`. The `tg-*` keys and the type names are plain text sent to Telegram, with `telegram.prefix` in front. Text players type is inserted literally, so it can't carry formatting.
 - Follows the [plugin conventions](https://github.com/ucucraft/ucucraft-map/blob/main/CONVENTIONS.md) with no exceptions.
 

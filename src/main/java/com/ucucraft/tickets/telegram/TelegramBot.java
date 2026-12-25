@@ -545,7 +545,11 @@ public class TelegramBot {
     }
 
     private boolean owns(long user, Ticket t) {
-        return (t.getTelegramChat() != null && t.getTelegramChat() == user) || ownerIds(user).contains(t.getOwnerUuid());
+        if (t.getTelegramChat() != null && t.getTelegramChat() == user) {
+            return true;
+        }
+        Set<String> ids = ownerIds(user);
+        return t.participants().stream().anyMatch(ids::contains);
     }
 
     private String authorFor(String fromName, Ticket t) {

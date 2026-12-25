@@ -8,6 +8,19 @@ No known bugs. The 38-check headless run on 2026-12-18 passed after the restart 
 
 ## To test
 
+### Ticket menu in a real client with the menu pack
+
+**Kind:** Needs testing · **Environment:** a server with Countries and its menu pack, a real 26.4 client
+
+The screens were drawn and clicked through in tests (`TicketScreensTest`), and ticket chat was tested with two bots on a scratch server. The bots can't load the menu pack, so the menu itself hasn't been opened in game.
+
+- [ ] `/ticket` and the Charter Hall's **Tickets** tile open the menu; the tile shows how many of your tickets are open
+- [ ] A type button opens the dialog box; the ticket is created and its page opens
+- [ ] **Reply** adds a comment; a Telegram reply shows up on the open page within a second or two
+- [ ] **Chat** closes the menu and starts ticket chat; the action bar says where your chat goes and gives way to the Weather season line after you leave
+- [ ] Staff see **All open**, **Take** and **Reopen**; players see only their own tickets
+- [ ] Clicking a ticket notice in chat opens that ticket's page
+
 ### Staff chats in real Telegram: groups, privacy mode and forum topics · #2
 
 **Kind:** Needs testing · **Environment:** a test bot, a private supergroup with topics, the scratch server

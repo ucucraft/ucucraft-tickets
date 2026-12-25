@@ -48,11 +48,16 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
                              @NotNull String label, @NotNull String[] args) {
         if (args.length == 0) {
-            sendHelp(sender);
+            // The menu when it can open, otherwise the help in chat.
+            if (!(sender instanceof Player player && sender.hasPermission(config().permUse()) && openMenu(player))) {
+                sendHelp(sender);
+            }
             return true;
         }
         switch (args[0].toLowerCase()) {
             case "help" -> sendHelp(sender);
+            case "menu" -> menu(sender);
+            case "chat" -> chat(sender, args);
             case "create", "new" -> create(sender, args);
             case "types" -> types(sender);
             case "list" -> list(sender);
@@ -69,6 +74,52 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
     }
 
     // ---- User actions --------------------------------------------------
+
+    private boolean openMenu(Player player) {
+        var menu = plugin.menu();
+        return menu != null && menu.open(player);
+    }
+
+    private void menu(CommandSender sender) {
+        if (!requireUse(sender) || !requirePlayer(sender)) {
+            return;
+        }
+        if (!openMenu((Player) sender)) {
+            sender.sendMessage(messages().get(plugin.menu() == null ? "menu-unavailable" : "menu-not-now"));
+        }
+    }
+
+    /** "/ticket chat <id>" puts your chat into the ticket; "/ticket chat" alone takes it out. */
+    private void chat(CommandSender sender, String[] args) {
+        if (!requireUse(sender) || !requirePlayer(sender)) {
+            return;
+        }
+        Player player = (Player) sender;
+        if (args.length < 2) {
+            if (!plugin.ticketChat().leave(player)) {
+                sender.sendMessage(messages().get("usage-chat"));
+            }
+            return;
+        }
+        Ticket ticket = ticketById(sender, args[1]);
+        if (ticket == null) {
+            return;
+        }
+        if (!canAccess(sender, ticket)) {
+            sender.sendMessage(messages().get("not-your-ticket"));
+            return;
+        }
+        Integer current = plugin.ticketChat().ticketOf(player.getUniqueId());
+        if (current != null && current == ticket.getId()) {
+            plugin.ticketChat().leave(player);
+            return;
+        }
+        if (!ticket.isOpen()) {
+            sender.sendMessage(messages().get("chat-closed", "id", String.valueOf(ticket.getId())));
+            return;
+        }
+        plugin.ticketChat().enter(player, ticket);
+    }
 
     private void create(CommandSender sender, String[] args) {
         if (!requireUse(sender) || !requirePlayer(sender)) {
@@ -101,6 +152,8 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
                 type != null ? type.id() : com.ucucraft.tickets.model.Ticket.DEFAULT_TYPE, "game", telegram, List.of());
         sender.sendMessage(messages().get("ticket-created", "id", String.valueOf(ticket.getId()),
                 "type", typeName(ticket.getType())));
+        sender.sendMessage(messages().line("ticket-created-chat", "id", String.valueOf(ticket.getId()))
+                .clickEvent(ClickEvent.runCommand("/ticket chat " + ticket.getId())));
     }
 
     private void list(CommandSender sender) {
@@ -127,6 +180,10 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
         }
         if (!canAccess(sender, ticket)) {
             sender.sendMessage(messages().get("not-your-ticket"));
+            return;
+        }
+        var menu = sender instanceof Player ? plugin.menu() : null;
+        if (menu != null && menu.open((Player) sender, ticket.getId())) {
             return;
         }
         sendDetail(sender, ticket);
@@ -300,12 +357,14 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
     private void sendHelp(CommandSender sender) {
         Messages m = messages();
         sender.sendMessage(m.line("help-header"));
+        sender.sendMessage(m.line("help-menu"));
         sender.sendMessage(m.line("help-create"));
         sender.sendMessage(m.line("help-types"));
         sender.sendMessage(m.line("help-list"));
         sender.sendMessage(m.line("help-view"));
         sender.sendMessage(m.line("help-comment"));
         sender.sendMessage(m.line("help-close"));
+        sender.sendMessage(m.line("help-chat"));
         if (isAdmin(sender)) {
             sender.sendMessage(m.line("help-admin-header"));
             sender.sendMessage(m.line("help-open"));
@@ -347,7 +406,7 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
 
     private boolean isOwner(CommandSender sender, Ticket ticket) {
         return sender instanceof Player player
-                && player.getUniqueId().toString().equals(ticket.getOwnerUuid());
+                && ticket.involves(player.getUniqueId().toString());
     }
 
     private boolean isAdmin(CommandSender sender) {
@@ -406,11 +465,16 @@ public class TicketCommand implements CommandExecutor, TabCompleter {
             String start = args[1].toLowerCase();
             return config().types().stream().map(t -> t.id()).filter(id -> id.startsWith(start)).toList();
         }
+        if (args.length == 2 && List.of("view", "comment", "close", "chat", "reopen", "assign").contains(args[0].toLowerCase())
+                && sender instanceof Player player) {
+            List<Ticket> pool = isAdmin(sender) ? tickets().getOpen() : tickets().getByOwner(player.getUniqueId().toString());
+            return pool.stream().map(t -> String.valueOf(t.getId())).filter(id -> id.startsWith(args[1])).limit(20).toList();
+        }
         if (args.length != 1) {
             return List.of();
         }
         List<String> subs = new ArrayList<>(
-                Arrays.asList("create", "types", "list", "view", "comment", "close", "help"));
+                Arrays.asList("menu", "create", "types", "list", "view", "comment", "chat", "close", "help"));
         if (isAdmin(sender)) {
             subs.addAll(Arrays.asList("open", "reopen", "assign", "reload"));
         }

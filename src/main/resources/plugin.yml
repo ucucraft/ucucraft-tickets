@@ -3,13 +3,13 @@ version: ${version}
 main: com.ucucraft.tickets.TicketsPlugin
 api-version: '26.4'
 author: Ucucraft
-softdepend: [UcucraftAuth]
+softdepend: [UcucraftAuth, Countries]
 description: ${description}
 
 commands:
   ticket:
     description: Create and manage support tickets.
-    usage: /ticket help
+    usage: /ticket [menu|create|types|list|view|comment|chat|close|help]
     aliases: [tickets]
 
 # Default node names. Actual nodes checked at runtime are configurable in config.yml,

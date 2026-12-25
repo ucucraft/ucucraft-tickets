@@ -1,11 +1,13 @@
 package com.ucucraft.tickets;
 
+import com.ucucraft.tickets.chat.TicketChat;
 import com.ucucraft.tickets.command.TicketCommand;
 import com.ucucraft.tickets.config.Messages;
 import com.ucucraft.tickets.config.PluginConfig;
 import com.ucucraft.tickets.identity.Identity;
 import com.ucucraft.tickets.listener.AdminJoinListener;
 import com.ucucraft.tickets.manager.TicketManager;
+import com.ucucraft.tickets.menu.TicketMenu;
 import com.ucucraft.tickets.notify.InGameNotifier;
 import com.ucucraft.tickets.storage.TicketStorage;
 import com.ucucraft.tickets.telegram.TelegramBot;
@@ -20,6 +22,10 @@ public final class TicketsPlugin extends JavaPlugin {
     private PluginConfig config;
     private Messages messages;
     private TicketManager ticketManager;
+    private TicketChat ticketChat;
+    /** The floating menu, when Countries hosts one; looked up again until it is found. */
+    private TicketMenu menu;
+    private boolean menuLooked;
 
     private TelegramNotifier telegramNotifier;
     private TelegramBot telegramBot;
@@ -31,7 +37,9 @@ public final class TicketsPlugin extends JavaPlugin {
         this.messages = new Messages(this, config.language());
 
         this.ticketManager = new TicketManager(new TicketStorage(this));
-        this.ticketManager.addListener(new InGameNotifier(this, config, messages));
+        this.ticketChat = new TicketChat(this);
+        this.ticketChat.start();
+        this.ticketManager.addListener(new InGameNotifier(this, config, messages, ticketChat));
 
         setupTelegram();
 
@@ -42,11 +50,21 @@ public final class TicketsPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(
                 new AdminJoinListener(this, config, messages, ticketManager), this);
 
+        // Countries registers its menu host when it enables; look once everything is up.
+        getServer().getScheduler().runTask(this, this::menu);
+
         getLogger().info("UCUCraft Tickets enabled.");
     }
 
     @Override
     public void onDisable() {
+        if (menu != null) {
+            menu.closeAll(getServer().getOnlinePlayers());
+            menu = null;
+        }
+        if (ticketChat != null) {
+            ticketChat.stop();
+        }
         teardownTelegram();
         if (ticketManager != null) {
             ticketManager.save();
@@ -101,6 +119,28 @@ public final class TicketsPlugin extends JavaPlugin {
 
     public TicketManager ticketManager() {
         return ticketManager;
+    }
+
+    public TicketChat ticketChat() {
+        return ticketChat;
+    }
+
+    /** The ticket menu on the Countries menu host, or null without Countries (then /ticket stays in chat). */
+    public TicketMenu menu() {
+        if (menu == null && (!menuLooked || getServer().getPluginManager().isPluginEnabled("Countries"))) {
+            try {
+                // Loading TicketMenu needs Countries' classes, so ask only when it is there.
+                menu = getServer().getPluginManager().getPlugin("Countries") == null ? null : TicketMenu.connect(this);
+            } catch (LinkageError olderCountries) {
+                menu = null;
+            }
+            if (!menuLooked) {
+                getLogger().info(menu != null ? "Tickets menu added to the Countries menu."
+                        : "Countries' menu isn't available: /ticket works in chat.");
+            }
+            menuLooked = true;
+        }
+        return menu;
     }
 
     private volatile Identity identity;

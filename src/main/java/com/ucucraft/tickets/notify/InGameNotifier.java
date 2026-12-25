@@ -1,5 +1,6 @@
 package com.ucucraft.tickets.notify;
 
+import com.ucucraft.tickets.chat.TicketChat;
 import com.ucucraft.tickets.config.Messages;
 import com.ucucraft.tickets.config.PluginConfig;
 import com.ucucraft.tickets.manager.TicketListener;
@@ -12,82 +13,114 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
-/** Delivers ticket events to online players. All Bukkit access runs on the main thread. */
+/**
+ * Delivers ticket events to online players. All Bukkit access runs on the main thread.
+ * Players in a ticket's chat see each new comment as a chat line; everyone else who should hear
+ * about it (the owners for staff replies, staff with the notify permission for owner replies)
+ * gets a notice they can click to open the ticket.
+ */
 public class InGameNotifier implements TicketListener {
 
     private final Plugin plugin;
     private final PluginConfig config;
     private final Messages messages;
+    private final TicketChat chat;
 
-    public InGameNotifier(Plugin plugin, PluginConfig config, Messages messages) {
+    public InGameNotifier(Plugin plugin, PluginConfig config, Messages messages, TicketChat chat) {
         this.plugin = plugin;
         this.config = config;
         this.messages = messages;
+        this.chat = chat;
     }
 
     @Override
     public void onTicketCreated(Ticket ticket) {
-        String typeKey = "type-" + ticket.getType();
-        String type = messages.raw(typeKey).equals(typeKey) ? ticket.getType() : messages.raw(typeKey);
         Component msg = messages.get("notify-new-ticket",
                 "id", String.valueOf(ticket.getId()),
-                "type", type,
+                "type", typeName(ticket.getType()),
                 "source", messages.raw("source-" + ticket.getSource()),
                 "owner", ticket.getOwnerName(),
                 "message", ticket.getMessage())
                 .clickEvent(ClickEvent.runCommand("/ticket view " + ticket.getId()));
-        sync(() -> notifyAdmins(msg));
+        sync(() -> notifyAdmins(msg, Set.of()));
     }
 
     @Override
     public void onTicketClosed(Ticket ticket, String closedBy) {
         Component msg = messages.get("notify-owner-closed",
                 "id", String.valueOf(ticket.getId()), "by", closedBy);
-        sync(() -> notifyOwner(ticket, msg));
+        sync(() -> {
+            chat.ended(ticket.getId());
+            notifyOwners(ticket, msg, Set.of(), closedBy);
+        });
     }
 
     @Override
     public void onCommentAdded(Ticket ticket, Comment comment) {
-        if (comment.getType() == AuthorType.PLAYER) {
-            // Owner replied -> tell staff.
-            Component msg = messages.get("notify-admin-comment",
-                    "id", String.valueOf(ticket.getId()),
-                    "author", comment.getAuthor(),
-                    "message", withPhoto(comment))
-                    .clickEvent(ClickEvent.runCommand("/ticket view " + ticket.getId()));
-            sync(() -> notifyAdmins(msg));
-        } else {
-            // Staff / Telegram replied -> tell the owner.
-            Component msg = messages.get("notify-owner-reply",
-                    "id", String.valueOf(ticket.getId()),
-                    "author", comment.getAuthor(),
-                    "message", withPhoto(comment))
-                    .clickEvent(ClickEvent.runCommand("/ticket view " + ticket.getId()));
-            sync(() -> notifyOwner(ticket, msg));
-        }
+        String id = String.valueOf(ticket.getId());
+        String text = withPhoto(comment);
+        Component line = messages.get(comment.getType() == AuthorType.PLAYER ? "chat-line" : "chat-line-staff",
+                "id", id, "author", comment.getAuthor(), "message", text);
+        sync(() -> {
+            // Live line for everyone in this ticket's chat, the author included (their chat was held back).
+            Set<UUID> shown = new HashSet<>();
+            for (UUID viewer : chat.in(ticket.getId())) {
+                Player player = Bukkit.getPlayer(viewer);
+                if (player != null) {
+                    player.sendMessage(line);
+                    shown.add(viewer);
+                }
+            }
+            if (comment.getType() == AuthorType.PLAYER) {
+                Component msg = messages.get("notify-admin-comment", "id", id, "author", comment.getAuthor(), "message", text)
+                        .clickEvent(ClickEvent.runCommand("/ticket view " + ticket.getId()));
+                notifyAdmins(msg, shown);
+            } else {
+                Component msg = messages.get("notify-owner-reply", "id", id, "author", comment.getAuthor(), "message", text)
+                        .clickEvent(ClickEvent.runCommand("/ticket view " + ticket.getId()));
+                notifyOwners(ticket, msg, shown, comment.getAuthor());
+            }
+        });
+    }
+
+    private String typeName(String id) {
+        String key = "type-" + id;
+        String name = messages.raw(key);
+        return name.equals(key) ? id : name;
     }
 
     private String withPhoto(Comment comment) {
         return comment.getAttachment() == null ? comment.getText() : comment.getText() + " " + messages.raw("photo-note");
     }
 
-    private void notifyAdmins(Component message) {
+    private void notifyAdmins(Component message, Set<UUID> skip) {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (player.hasPermission(config.permNotify())) {
+            if (!skip.contains(player.getUniqueId()) && player.hasPermission(config.permNotify())) {
                 player.sendMessage(message);
             }
         }
     }
 
-    private void notifyOwner(Ticket ticket, Component message) {
-        if (ticket.getOwnerUuid().startsWith(Ticket.GUEST_PREFIX)) {
-            return; // A Telegram guest has no Minecraft account to tell.
-        }
-        Player owner = Bukkit.getPlayer(UUID.fromString(ticket.getOwnerUuid()));
-        if (owner != null && owner.isOnline()) {
-            owner.sendMessage(message);
+    /** Tells every online owner and member, except those in skip and the one who caused it. */
+    private void notifyOwners(Ticket ticket, Component message, Set<UUID> skip, String causedBy) {
+        for (String id : ticket.participants()) {
+            if (id.startsWith(Ticket.GUEST_PREFIX)) {
+                continue; // A Telegram guest has no Minecraft account to tell.
+            }
+            UUID uuid;
+            try {
+                uuid = UUID.fromString(id);
+            } catch (IllegalArgumentException e) {
+                continue;
+            }
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null && !skip.contains(uuid) && !player.getName().equals(causedBy)) {
+                player.sendMessage(message);
+            }
         }
     }
 
