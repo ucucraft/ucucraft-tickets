@@ -21,7 +21,7 @@ The screens were drawn and clicked through in tests (`TicketScreensTest`), and t
 - [ ] Staff see **All open**, **Take** and **Reopen**; players see only their own tickets
 - [ ] Clicking a ticket notice in chat opens that ticket's page
 
-### Battles arranged with /ticket battle
+### Battles arranged with /ticket battle · #8
 
 **Kind:** Needs testing · **Environment:** Countries, UcucraftAuth, a real tickets bot, two leaders with real Telegram accounts
 
