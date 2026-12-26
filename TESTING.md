@@ -8,7 +8,7 @@ No known bugs. The 38-check headless run on 2026-12-18 passed after the restart 
 
 ## To test
 
-### Sharing the login bot with real Telegram
+### Sharing the login bot with real Telegram · #9
 
 **Kind:** Needs testing · **Environment:** the live lobby and game server, `telegram.updates.mode: relay`
 
