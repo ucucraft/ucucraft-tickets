@@ -33,10 +33,10 @@ dependencies {
     compileOnly countries
     testImplementation countries
     // Provided by the server at runtime. Paper uses calendar versioning (26.4).
-    compileOnly 'io.papermc.paper:paper-api:26.4.build.61-alpha'
+    compileOnly 'io.papermc.paper:paper-api:26.4.1.build.90-beta'
     // Bundled with Paper; used for persistence and Telegram JSON.
     compileOnly 'com.google.code.gson:gson:2.11.0'
-    testImplementation 'io.papermc.paper:paper-api:26.4.build.61-alpha'
+    testImplementation 'io.papermc.paper:paper-api:26.4.1.build.90-beta'
     testImplementation 'com.google.code.gson:gson:2.11.0'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
