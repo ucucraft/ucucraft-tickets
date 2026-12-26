@@ -12,8 +12,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
 /** The Telegram Bot API methods the plugin uses, as JSON POSTs over the JDK HTTP client. */
@@ -25,6 +27,8 @@ public class TelegramClient {
 
     private final String base;
     private final Logger logger;
+    /** The last message on its way to each chat. */
+    private final Map<String, CompletableFuture<?>> lastSent = new ConcurrentHashMap<>();
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -72,7 +76,7 @@ public class TelegramClient {
         preview.addProperty("is_disabled", true);
         body.add("link_preview_options", preview);
         markup(body, rows);
-        return async("sendMessage", body).thenApply(TelegramClient::messageId);
+        return inOrder(chatId, "sendMessage", body).thenApply(TelegramClient::messageId);
     }
 
     /** Sends a photo already on Telegram's servers (by file id) with an optional caption. */
@@ -83,7 +87,7 @@ public class TelegramClient {
             body.addProperty("caption", caption.length() > 1000 ? caption.substring(0, 1000) + "…" : caption);
         }
         markup(body, rows);
-        return async("sendPhoto", body).thenApply(TelegramClient::messageId);
+        return inOrder(chatId, "sendPhoto", body).thenApply(TelegramClient::messageId);
     }
 
     /** Stops the spinner on a pressed button, with a short notice when text is not null. */
@@ -139,6 +143,21 @@ public class TelegramClient {
 
     private static Long messageId(JsonElement result) {
         return result != null && result.isJsonObject() ? result.getAsJsonObject().get("message_id").getAsLong() : null;
+    }
+
+    /** One chat's messages go out one after another, or a photo could overtake the text it belongs to. */
+    private CompletableFuture<JsonElement> inOrder(String chatId, String method, JsonObject body) {
+        CompletableFuture<JsonElement> sent = new CompletableFuture<>();
+        CompletableFuture<?> before = lastSent.put(chatId, sent);
+        (before == null ? CompletableFuture.completedFuture(null) : before).whenComplete((r, e) -> {
+            try {
+                async(method, body).whenComplete((result, error) -> sent.complete(result));
+            } catch (RuntimeException ex) {
+                logger.warning("Telegram " + method + " failed: " + ex.getMessage());
+                sent.complete(null);
+            }
+        });
+        return sent;
     }
 
     private CompletableFuture<JsonElement> async(String method, JsonObject body) {

@@ -15,6 +15,15 @@ import com.ucucraft.tickets.model.TicketType;
 import com.ucucraft.tickets.telegram.TelegramClient.Button;
 import com.ucucraft.tickets.util.TimeFormat;
 
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -24,13 +33,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Long-polls Telegram on a daemon thread. Two audiences share the bot:
+ * Long-polls Telegram on a daemon thread, or with {@code telegram.updates.mode: relay} takes the
+ * updates UcucraftAuth passes on from its login bot over HTTP. Two audiences share the bot:
  * <ul>
  *   <li>Staff chats ({@code telegram.chat-id} and each type's own chat): commands, the Close and
  *       Reopen buttons under notifications, and replies to a bot message about a ticket, which
@@ -38,7 +51,7 @@ import java.util.regex.Pattern;
  *   <li>Players, in a private chat: pick a ticket type, write it (a photo may come along), follow
  *       their tickets, reply and close. Auth's Telegram links say which Minecraft account they are.</li>
  * </ul>
- * Everything runs on the polling thread; {@link TicketManager} is thread-safe and the in-game
+ * Everything runs on one thread (the polling thread, or the relay's); {@link TicketManager} is thread-safe and the in-game
  * notifier hops to the main thread itself.
  */
 public class TelegramBot {
@@ -76,6 +89,11 @@ public class TelegramBot {
     private Thread thread;
     private volatile long offset;
     private volatile String username;
+    /** Relay mode: the HTTP listener and the one thread its updates are handled on. */
+    private HttpServer relay;
+    private ExecutorService relayThread;
+    /** Group chats that sent something but aren't staff chats, each logged once with its id. */
+    private final Set<String> strangers = ConcurrentHashMap.newKeySet();
 
     public TelegramBot(PluginConfig config, Messages messages, TicketManager tickets,
                        TelegramClient client, Logger logger, Supplier<Identity> identity,
@@ -96,6 +114,10 @@ public class TelegramBot {
 
     public void start() {
         running = true;
+        if (config.telegramRelay()) {
+            startRelay();
+            return;
+        }
         thread = new Thread(this::loop, "UcucraftTickets-Telegram");
         thread.setDaemon(true);
         thread.start();
@@ -103,6 +125,17 @@ public class TelegramBot {
 
     public void stop() {
         running = false;
+        if (relay != null) {
+            relay.stop(0);
+            relayThread.shutdown();
+            try {
+                relayThread.awaitTermination(3, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            // Another program reads the updates, so there is nothing to confirm to Telegram.
+            return;
+        }
         if (thread != null) {
             thread.interrupt();
         }
@@ -124,6 +157,80 @@ public class TelegramBot {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ relay
+
+    /** Listens for the updates UcucraftAuth passes on; replies still go straight to Telegram. */
+    private void startRelay() {
+        String secret = config.telegramRelaySecret();
+        if (secret.length() < 16) {
+            logger.warning("telegram.updates.mode is relay but telegram.updates.relay.secret is shorter than 16 "
+                    + "characters: the bot is not started.");
+            return;
+        }
+        relayThread = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "UcucraftTickets-Telegram");
+            t.setDaemon(true);
+            return t;
+        });
+        try {
+            relay = HttpServer.create(new InetSocketAddress(config.telegramRelayBind(), config.telegramRelayPort()), 16);
+        } catch (IOException e) {
+            logger.warning("Could not listen for relayed Telegram updates on " + config.telegramRelayBind() + ":"
+                    + config.telegramRelayPort() + ": " + e.getMessage());
+            return;
+        }
+        byte[] expected = secret.getBytes(StandardCharsets.UTF_8);
+        relay.createContext("/telegram", exchange -> {
+            try (exchange) {
+                String given = exchange.getRequestHeaders().getFirst("X-Relay-Secret");
+                if (!"POST".equals(exchange.getRequestMethod())) {
+                    exchange.sendResponseHeaders(405, -1);
+                } else if (given == null || !MessageDigest.isEqual(expected, given.getBytes(StandardCharsets.UTF_8))) {
+                    exchange.sendResponseHeaders(403, -1);
+                } else {
+                    List<JsonObject> updates = new ArrayList<>();
+                    try {
+                        JsonElement body = JsonParser.parseString(read(exchange));
+                        for (JsonElement e : body.isJsonArray() ? body.getAsJsonArray() : List.of(body)) {
+                            updates.add(e.getAsJsonObject());
+                        }
+                    } catch (RuntimeException e) {
+                        exchange.sendResponseHeaders(400, -1);
+                        return;
+                    }
+                    for (JsonObject update : updates) {
+                        relayThread.execute(() -> {
+                            try {
+                                handleUpdate(update);
+                            } catch (RuntimeException ex) {
+                                logger.warning("Skipped a Telegram update: " + ex);
+                            }
+                        });
+                    }
+                    exchange.sendResponseHeaders(204, -1);
+                }
+            }
+        });
+        relay.start();
+        // The bot's name, for the in-game hints; nothing else is asked of Telegram.
+        relayThread.execute(() -> {
+            try {
+                username = client.username();
+                logger.info("Telegram bot @" + username + " started; its updates come relayed from UcucraftAuth on "
+                        + config.telegramRelayBind() + ":" + config.telegramRelayPort() + ".");
+            } catch (Exception e) {
+                logger.warning("Telegram did not answer for the bot's name: " + e.getMessage());
+            }
+        });
+    }
+
+    private static String read(HttpExchange exchange) throws IOException {
+        try (InputStream in = exchange.getRequestBody()) {
+            byte[] bytes = in.readNBytes(1 << 20);
+            return new String(bytes, StandardCharsets.UTF_8);
         }
     }
 
@@ -224,6 +331,9 @@ public class TelegramBot {
                 text == null ? "" : text.strip(), photo, replied);
         if (config.staffChats().contains(in.chat())) {
             staffMessage(in);
+        } else if (!"private".equals(in.chatType()) && strangers.add(in.chat())) {
+            logger.info("Telegram chat " + in.chat() + " (" + str(chat, "title") + ") wrote to the bot but is not a "
+                    + "staff chat. To make it one, put its id in telegram.chat-id.");
         } else if ("private".equals(in.chatType()) && config.telegramPlayers()) {
             tickets.setKnowsTelegram(in.from(), true);
             playerMessage(in);

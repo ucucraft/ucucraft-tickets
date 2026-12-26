@@ -75,7 +75,12 @@ Every chat in `telegram.chat-id` and the types' `chat-id`s counts as staff. Anyo
 - **Reply to any message about a ticket** to answer the player: the reply goes to their Telegram and to them in game. Photos work too. In a group with the bot's privacy mode on, the bot still sees replies to its own messages.
 - Commands: `/list [type]`, `/types`, `/view <id>`, `/close <id>`, `/reopen <id>`, `/reply <id> <text>`, `/battle move <id> <dd.mm> <hh:mm>`, `/battle cancel <id>`.
 
-The bot must have a token of its own. Telegram lets only one program read a bot's messages, so it can't share the UcucraftAuth bot. If it stops while a batch of messages is unread, it confirms that batch on shutdown so nothing opens twice after a restart.
+Telegram lets only one program read a bot's messages, so there are two ways to run the bot:
+
+- **A bot of its own** (`telegram.updates.mode: poll`, the default). If it stops while a batch of messages is unread, it confirms that batch on shutdown so nothing opens twice after a restart.
+- **Sharing UcucraftAuth's login bot** (`telegram.updates.mode: relay`). Auth keeps reading the bot and passes on everything that isn't a login (link codes, `/accounts`, the approval buttons) by HTTP POST with a shared secret. This plugin listens on `telegram.updates.relay.bind`/`port` (127.0.0.1:8190) and still sends its answers straight to Telegram with the same token. Players only ever talk to one bot, and everyone who linked their account has already started it. Put the same `bot-token` here as in Auth, the same secret on both sides (`telegram.updates.relay.secret` here, `telegram.forward.secret` in Auth), and point Auth's `telegram.forward.url` at this listener, or at a relay on a port both machines can reach. On the live server that relay is the Harbourmaster dashboard (`https://<game server>:8443/relay/telegram`, configured in its `relay.json`), with Auth pinning its self-signed certificate (`telegram.forward.certificate-sha256`). While the game server is down, Auth answers `/start` with its own help and anything else with a note to try again shortly.
+
+A group that writes to the bot but isn't a staff chat is logged once with its id, which is the easy way to find the id for `telegram.chat-id`.
 
 ## Commands
 

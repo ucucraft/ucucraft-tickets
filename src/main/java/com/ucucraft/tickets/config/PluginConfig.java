@@ -59,6 +59,23 @@ public class PluginConfig {
         return id.startsWith("PUT-") ? "" : id;
     }
 
+    /** Whether UcucraftAuth passes the bot's updates on instead of this plugin polling Telegram. */
+    public boolean telegramRelay() {
+        return "relay".equalsIgnoreCase(cfg().getString("telegram.updates.mode", "poll").strip());
+    }
+
+    public String telegramRelayBind() {
+        return cfg().getString("telegram.updates.relay.bind", "127.0.0.1").strip();
+    }
+
+    public int telegramRelayPort() {
+        return cfg().getInt("telegram.updates.relay.port", 8190);
+    }
+
+    public String telegramRelaySecret() {
+        return cfg().getString("telegram.updates.relay.secret", "").strip();
+    }
+
     public int telegramPollInterval() {
         return Math.max(1, cfg().getInt("telegram.poll-interval", 3));
     }

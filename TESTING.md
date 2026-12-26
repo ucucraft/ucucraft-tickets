@@ -8,6 +8,18 @@ No known bugs. The 38-check headless run on 2026-12-18 passed after the restart 
 
 ## To test
 
+### Sharing the login bot with real Telegram
+
+**Kind:** Needs testing · **Environment:** the live lobby and game server, `telegram.updates.mode: relay`
+
+Checked on a Mac with a fake Telegram API: updates passed through the dashboard relay with the pinned certificate reach the menu, the New ticket button and staff commands; a wrong pin or a down receiver goes to Auth's fallback.
+
+- [ ] `/start` in the bot's private chat shows the tickets menu; a link code and `/accounts` still go to Auth
+- [ ] Opening a ticket from Telegram, with a photo, and a staff reply coming back in the same chat
+- [ ] The staff group: its id is logged once, then commands, Close and replies work after it goes into `telegram.chat-id`
+- [ ] With the game server stopped, `/start` answers with Auth's help and other messages with the try-again note
+- [ ] A leader's Telegram check for `/ticket battle` passes for someone who linked through Auth
+
 ### Ticket menu in a real client with the menu pack · #7
 
 **Kind:** Needs testing · **Environment:** a server with Countries and its menu pack, a real 26.4 client

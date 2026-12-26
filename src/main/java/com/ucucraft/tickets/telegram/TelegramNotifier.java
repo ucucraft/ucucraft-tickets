@@ -47,6 +47,15 @@ public class TelegramNotifier implements TicketListener {
         }
     }
 
+    /** A photo from the ticket's own text, after the message about the ticket. */
+    private void toStaffPhoto(Ticket ticket, String photo, String caption) {
+        TicketType type = config.type(ticket.getType());
+        String chat = config.staffChat(type);
+        if (chat != null && !chat.isBlank()) {
+            client.sendPhoto(chat, type == null ? 0 : type.topicId(), photo, config.telegramPrefix() + caption, List.of());
+        }
+    }
+
     /** {@code exceptId}: the owner this comes from, or null. */
     private void toOwners(Ticket ticket, String exceptId, String text, String photo) {
         for (String chat : bot.ownerChats(ticket, exceptId)) {
@@ -74,7 +83,7 @@ public class TelegramNotifier implements TicketListener {
                 "source", messages.raw("source-" + ticket.getSource()),
                 "message", ticket.getMessage()), bot.staffButtons(ticket), null);
         for (String photo : ticket.getAttachments()) {
-            toStaff(ticket, messages.raw("tg-photo-of", "id", String.valueOf(ticket.getId())), List.of(), photo);
+            toStaffPhoto(ticket, photo, messages.raw("tg-photo-of", "id", String.valueOf(ticket.getId())));
         }
     }
 

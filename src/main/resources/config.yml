@@ -63,9 +63,20 @@ battle:
 telegram:
   # Master switch for the Telegram bot. When false nothing is started.
   enabled: false
-  # Bot token from @BotFather. Use a bot of its own: Telegram lets only one program read a bot's
-  # messages, so this can't be the UcucraftAuth bot.
+  # Bot token from @BotFather. Telegram lets only one program read a bot's messages: give this plugin
+  # a bot of its own, or share UcucraftAuth's login bot with updates.mode: relay.
   bot-token: "PUT-YOUR-BOT-TOKEN-HERE"
+  updates:
+    # poll: this plugin reads the bot's messages from Telegram itself.
+    # relay: UcucraftAuth reads them (it shares its login bot) and passes on everything that isn't a
+    # login, by HTTP POST to the address below. Replies still go straight to Telegram.
+    mode: poll
+    relay:
+      # Where to listen. Keep it on 127.0.0.1 behind a relay on an open port (see README).
+      bind: "127.0.0.1"
+      port: 8190
+      # The same secret as UcucraftAuth's telegram.forward.secret, sent as X-Relay-Secret.
+      secret: ""
   # Staff chat (or group) that receives notifications and may run commands. Types can add their own.
   chat-id: "PUT-YOUR-CHAT-ID-HERE"
   # Long-polling timeout in seconds.
