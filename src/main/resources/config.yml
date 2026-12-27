@@ -70,12 +70,17 @@ telegram:
     # poll: this plugin reads the bot's messages from Telegram itself.
     # relay: UcucraftAuth reads them (it shares its login bot) and passes on everything that isn't a
     # login, by HTTP POST to the address below. Replies still go straight to Telegram.
+    # pickup: UcucraftAuth on the proxy keeps them (its telegram.forward.pickup) and this plugin
+    # fetches them from relay.url every two seconds, so this server needs no open port.
     mode: poll
     relay:
+      # pickup: the proxy's address and port, e.g. "http://play.example.com:25565/relay/telegram".
+      url: ""
       # Where to listen. Keep it on 127.0.0.1 behind a relay on an open port (see README).
       bind: "127.0.0.1"
       port: 8190
-      # The same secret as UcucraftAuth's telegram.forward.secret, sent as X-Relay-Secret.
+      # The same secret as UcucraftAuth's telegram.forward.secret (relay: sent as X-Relay-Secret;
+      # pickup: it signs the requests and seals the answers).
       secret: ""
   # Staff chat (or group) that receives notifications and may run commands. Types can add their own.
   chat-id: "PUT-YOUR-CHAT-ID-HERE"

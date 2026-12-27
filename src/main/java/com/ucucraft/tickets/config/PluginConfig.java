@@ -64,6 +64,16 @@ public class PluginConfig {
         return "relay".equalsIgnoreCase(cfg().getString("telegram.updates.mode", "poll").strip());
     }
 
+    /** Whether this plugin fetches the bot's updates from UcucraftAuth on the proxy's port. */
+    public boolean telegramPickup() {
+        return "pickup".equalsIgnoreCase(cfg().getString("telegram.updates.mode", "poll").strip());
+    }
+
+    /** Where pickup mode fetches the updates: the proxy's /relay/telegram. */
+    public String telegramRelayUrl() {
+        return cfg().getString("telegram.updates.relay.url", "").strip();
+    }
+
     public String telegramRelayBind() {
         return cfg().getString("telegram.updates.relay.bind", "127.0.0.1").strip();
     }

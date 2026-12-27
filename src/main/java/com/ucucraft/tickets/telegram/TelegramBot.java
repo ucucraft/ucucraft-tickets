@@ -22,6 +22,11 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -43,7 +48,8 @@ import java.util.regex.Pattern;
 
 /**
  * Long-polls Telegram on a daemon thread, or with {@code telegram.updates.mode: relay} takes the
- * updates UcucraftAuth passes on from its login bot over HTTP. Two audiences share the bot:
+ * updates UcucraftAuth passes on from its login bot over HTTP, or with {@code pickup} fetches them
+ * from UcucraftAuth on the proxy's port every two seconds (no open port needed here). Two audiences share the bot:
  * <ul>
  *   <li>Staff chats ({@code telegram.chat-id} and each type's own chat): commands, the Close and
  *       Reopen buttons under notifications, and replies to a bot message about a ticket, which
@@ -116,6 +122,10 @@ public class TelegramBot {
         running = true;
         if (config.telegramRelay()) {
             startRelay();
+            return;
+        }
+        if (config.telegramPickup()) {
+            startPickup();
             return;
         }
         thread = new Thread(this::loop, "UcucraftTickets-Telegram");
@@ -225,6 +235,88 @@ public class TelegramBot {
                 logger.warning("Telegram did not answer for the bot's name: " + e.getMessage());
             }
         });
+    }
+
+    // ------------------------------------------------------------------ pickup
+
+    /** Seconds between pickups while nothing is waiting. */
+    private static final long PICKUP_MILLIS = 2000;
+
+    /** Fetches the updates UcucraftAuth keeps on the proxy; replies still go straight to Telegram. */
+    private void startPickup() {
+        String secret = config.telegramRelaySecret(), url = config.telegramRelayUrl();
+        if (secret.length() < 16 || url.isEmpty()) {
+            logger.warning("telegram.updates.mode is pickup but telegram.updates.relay.url is empty or its secret is shorter "
+                    + "than 16 characters: the bot is not started.");
+            return;
+        }
+        thread = new Thread(() -> pickupLoop(url, secret), "UcucraftTickets-Telegram");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void pickupLoop(String url, String secret) {
+        HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        long after = 0;
+        int failures = 0;
+        while (running) {
+            try {
+                if (username == null) {
+                    try {
+                        username = client.username();
+                        logger.info("Telegram bot @" + username + " started; its updates are picked up from UcucraftAuth at " + url + ".");
+                    } catch (IOException | RuntimeException e) {
+                        // Asked again next time; the updates come from the proxy anyway.
+                    }
+                }
+                long t = System.currentTimeMillis() / 1000;
+                HttpRequest request = HttpRequest.newBuilder(URI.create(url + (url.contains("?") ? "&" : "?") + RelaySeal.query(secret, after, t)))
+                        .timeout(Duration.ofSeconds(10)).GET().build();
+                HttpResponse<byte[]> response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+                int code = response.statusCode();
+                if (code != 200) {
+                    throw new IOException("HTTP " + code + (code == 403 ? " (a different secret, or the clocks differ)"
+                            : code == 404 ? " (UcucraftAuth there has no telegram.forward.pickup)" : ""));
+                }
+                JsonArray updates = JsonParser.parseString(new String(
+                        RelaySeal.open(secret, response.body(), RelaySeal.signed(after, t)), StandardCharsets.UTF_8)).getAsJsonArray();
+                if (failures > 0) {
+                    logger.info("Picking up Telegram updates from " + url + " works again.");
+                }
+                failures = 0;
+                for (JsonElement element : updates) {
+                    JsonObject update = element.getAsJsonObject();
+                    long id = update.get("update_id").getAsLong();
+                    if (id <= after) {
+                        continue;
+                    }
+                    after = id;
+                    try {
+                        handleUpdate(update);
+                    } catch (RuntimeException e) {
+                        logger.warning("Skipped a Telegram update: " + e);
+                    }
+                }
+                if (updates.isEmpty()) {
+                    Thread.sleep(PICKUP_MILLIS);
+                }
+            } catch (InterruptedException e) {
+                return;
+            } catch (Exception e) {
+                if (!running) {
+                    return;
+                }
+                failures++;
+                if (failures == 1 || failures % 30 == 0) {
+                    logger.warning("Could not pick up Telegram updates from " + url + " (" + failures + "): " + e.getMessage());
+                }
+                try {
+                    Thread.sleep(Math.min(10_000L, PICKUP_MILLIS * failures));
+                } catch (InterruptedException ie) {
+                    return;
+                }
+            }
+        }
     }
 
     private static String read(HttpExchange exchange) throws IOException {
